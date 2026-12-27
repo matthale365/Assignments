@@ -459,6 +459,21 @@ function storedPin() { if (memPin !== null) return memPin; try { return localSto
 function rememberPin(p) { memPin = p || ''; try { if (p) localStorage.setItem('pin', p); else localStorage.removeItem('pin'); } catch (e) {} }
 const needsPin = (t) => t === 'edit' || t === 'workers';
 
+// Offline: the last assignments loaded are kept on this phone, so the app can still show them with no internet.
+let netOK = false, cachedAt = 0, firstTry = true;   // firstTry: still waiting on the very first load
+function saveCache(d) { try { localStorage.setItem('lastData', JSON.stringify({ at: Date.now(), d })); } catch (e) {} }
+function readCache() { try { return JSON.parse(localStorage.getItem('lastData') || 'null'); } catch (e) { return null; } }
+function clearCache() { try { localStorage.removeItem('lastData'); } catch (e) {} }
+function useCache() {
+  const c = readCache();
+  if (!c || !c.d) return false;
+  const d = c.d;
+  if (!storedPin()) {   // locked phone: show only what View shows
+    d.unlocked = false; d.people = (d.people || []).map((p) => ({ name: p.name, type: p.type })); d.leaders = []; d.history = []; d.groups = [];
+  }
+  accept(d); cachedAt = c.at;
+  return true;
+}
 function accept(d) {
   data = d; loaded = true;
   data.history = data.history || []; data.people = data.people || []; data.leaders = data.leaders || [];
@@ -471,11 +486,17 @@ function load() {
   call('appGet', pin)
     .then((d) => {
       if (pin && !d.unlocked) rememberPin('');      // the PIN was changed (or is locked out): ask again next time
-      accept(d);
+      netOK = true; cachedAt = 0; firstTry = false;
+      accept(d); saveCache(d);
       setStatus(updatedText());
       render();
     })
-    .catch((e) => { setStatus('Couldn’t load – ' + ((e && e.message) || 'check your connection'), true); });
+    .catch(() => {
+      netOK = false; firstTry = false;
+      if (!loaded) useCache();                       // nothing on screen yet: show the copy saved on this phone
+      setStatus(loaded ? 'Offline' : 'Couldn’t load – check your connection', true);
+      render();
+    });
 }
 function changed() {
   dirty = true;
@@ -508,9 +529,10 @@ function save() {
         return;
       }
       data.updated = r.updated; data.version = r.version; if (r.week) data.week = r.week;
+      netOK = true; saveCache(data);
       if (!dirty) setStatus('Saved ✓');
     })
-    .catch((e) => { saving = false; dirty = true; setStatus('Not saved – tap to retry', true); console.error(e); });
+    .catch((e) => { saving = false; dirty = true; setStatus(navigator.onLine === false ? 'Offline – will save when you’re back online' : 'Not saved – tap to retry', true); console.error(e); });
 }
 function setStatus(t, err) {
   const s = $('status');
@@ -565,8 +587,8 @@ function tryPin(pin) {
       return;
     }
     if (d.unlocked) {
-      rememberPin(pin);
-      accept(d);
+      rememberPin(pin); netOK = true;
+      accept(d); saveCache(d);
       const after = pinPad.after, tab = pinPad.tab;
       closePad();
       setStatus(updatedText());
@@ -597,7 +619,12 @@ function render() {
     const html = label + (loaded && !data.unlocked ? lockSvg : '');
     if (b.innerHTML !== html) b.innerHTML = html;
   });
-  $('warn').innerHTML = (data.warnings || []).map((w) => `<div>${esc(w)}</div>`).join('');
+  const notes = (data.warnings || []).slice();
+  if (loaded && !netOK && !firstTry) {
+    const when = cachedAt ? ' saved on this phone ' + new Date(cachedAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    notes.unshift('You’re offline. Showing the assignments' + when + '. Editing is off until you’re back online.');
+  }
+  $('warn').innerHTML = notes.map((w) => `<div>${esc(w)}</div>`).join('');
   if (ui.confirm !== lastConfirm) { fx.swaps = (fx.swaps || []).concat([lastConfirm, ui.confirm]); lastConfirm = ui.confirm; }
   // Step-by-step mode: while assignments are read-only on the server, the Edit tab is hidden.
   const editOn = data.assignmentsLive !== false;
@@ -609,7 +636,7 @@ function render() {
     $('tab-' + t).classList.toggle('on', ui.tab === t);
     $('pane-' + t).classList.toggle('hidden', ui.tab !== t);
   });
-  $('tray').classList.toggle('hidden', ui.tab !== 'edit');
+  $('tray').classList.toggle('hidden', ui.tab !== 'edit' || !netOK);
   if (ui.tab === 'view') renderView();
   else if (ui.tab === 'edit') { renderEdit(); renderTray(); }
   else renderWorkers();
@@ -676,6 +703,12 @@ function countPill(p) {
 
 /* ================= render: edit ================= */
 function renderEdit() {
+  if (loaded && !netOK) {
+    $('editlist').classList.remove('staged');
+    if (firstTry) { $('editlist').innerHTML = skeletons; return; }
+    $('editlist').innerHTML = '<div class="empty">Editing is off while you’re offline.<br>Your assignments are still on the <b>View</b> tab.</div>';
+    return;
+  }
   if (!loaded) { $('editlist').innerHTML = skeletons; return; }
   $('editlist').classList.toggle('staged', !!ui.open);
   let html = '';
@@ -918,7 +951,7 @@ function historyFor(name) {
 function workerRow(n, kind, tag) {
   const rk = 'w-' + n;
   return `<div class="wrow"><div class="wtop"><span class="wname">${esc(n)}</span>${tag ? `<span class="wtag t-leader">${esc(tag)}</span>` : ''}
-    <button class="wrm ${ui.confirm === rk ? 'armed' : ''} ${swapCls(rk)}" data-act="wremove" data-kind="${kind}" data-name="${esc(n)}" aria-label="Release ${esc(n)}">${ui.confirm === rk ? 'Release?' : '×'}</button></div>
+    ${!netOK ? '' : `<button class="wrm ${ui.confirm === rk ? 'armed' : ''} ${swapCls(rk)}" data-act="wremove" data-kind="${kind}" data-name="${esc(n)}" aria-label="Release ${esc(n)}">${ui.confirm === rk ? 'Release?' : '×'}</button>`}</div>
     <div class="whist">${historyFor(n)}</div></div>`;
 }
 // Which Workers sections are open (remembered on this phone). All start minimized.
@@ -939,6 +972,7 @@ function renderWorkers() {
   const box = (key, ph) => `<input id="wa-${key}" data-input="wdraft" data-type="${key}" value="${esc(ui.wdrafts[key] || '')}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocomplete="off" autocorrect="off" enterkeyhint="done">`;
   const section = (key, title, sub, rows, addHtml) => {
     const open = wOpen().includes(key);
+    if (!netOK) addHtml = '';                         // read-only while offline
     return `<section class="card wcard"><button class="wsec t-leader ${open ? 'open' : ''}" data-act="wsec" data-key="${key}" aria-expanded="${open}">
       <span>${title}</span><span class="cnt">${rows.length}</span>${chevron}</button>
       ${open ? `<div data-body="ws-${key}">${sub ? `<div class="wsub">${sub}</div>` : ''}
@@ -1048,7 +1082,7 @@ const actions = {
   addtyped(d) { addTyped(d.id); },
   sugg(d) { ui.drafts[d.id] = ''; ui.focus = 'dr-' + d.id; assign(d.name, d.id); },
   lockphone() {
-    rememberPin(''); data.unlocked = false; ui.tab = 'view'; fx.tabDir = -1;
+    rememberPin(''); clearCache(); data.unlocked = false; ui.tab = 'view'; fx.tabDir = -1;
     try { localStorage.setItem('tab', 'view'); } catch (e) {}
     load();
   },
@@ -1141,6 +1175,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && ui.tab !== 'edit' && !dirty && !saving) load();
 });
 
+window.addEventListener('online', () => { load(); if (dirty && !saving) save(); });
+window.addEventListener('offline', () => { netOK = false; render(); });
+
+// Keep a copy of the app itself on the phone (GitHub version only), so it opens with no internet.
+if ('serviceWorker' in navigator && !viaAppsScript && /^https:|^http:\/\/localhost/.test(location.href)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+if (useCache()) netOK = false;   // show the saved copy straight away; load() replaces it a moment later
 render();
 load();
 </script>
