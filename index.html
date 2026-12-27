@@ -384,9 +384,10 @@ const isKnown = (name) => data.people.some((p) => p.name === name);
 // Missionaries and guests show in Unassigned; leaders and special guests can be picked but never wait there.
 const inPool = (p) => p.role === 'missionary' || p.role === 'guest' || !p.role;
 const proj = (id) => data.projects.find((p) => p.id === id);
+// Everyone with a job this week: workers and leaders (a missionary leading a project isn't "unassigned").
 function assignedSet() {
   const s = new Set();
-  data.projects.forEach((p) => p.workers.forEach((w) => s.add(w)));
+  data.projects.forEach((p) => { p.workers.forEach((w) => s.add(w)); (p.leaders || []).forEach((l) => s.add(l)); });
   return s;
 }
 function titleCase(t) { return t.replace(/\b([a-z])/g, (m) => m.toUpperCase()); }
