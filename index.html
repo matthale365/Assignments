@@ -62,7 +62,7 @@
   #status.err { color: var(--warn); font-weight: 600; }
 
   .tabs { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #E4E0D8; border-radius: 12px; padding: 4px; margin-bottom: 14px; box-shadow: 0 6px 10px -8px rgba(0,0,0,.25); }
-  .tabs button { position: relative; z-index: 1; height: 44px; border: 0; border-radius: 9px; background: transparent; font-size: 15px; font-weight: 600; color: #4A4F57; transition: color .25s; }
+  .tabs button { position: relative; z-index: 1; height: 44px; border: 0; border-radius: 9px; background: transparent; font-size: 14px; white-space: nowrap; padding: 0 2px; font-weight: 600; color: #4A4F57; transition: color .25s; }
   .tabs button.on { color: var(--navy); }
   .tabpill { position: absolute; top: 4px; left: 0; height: 44px; width: 0; border-radius: 9px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
   .tabpill.ready { transition: transform .38s cubic-bezier(.3, 1.25, .5, 1), width .38s cubic-bezier(.3, 1.25, .5, 1); }
@@ -177,7 +177,7 @@
   .newform .addrow { padding: 0; }
   .note { font-size: 12px; color: var(--muted); }
 
-  .tabs { grid-template-columns: 1fr 1fr 1fr; }
+  .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .t-leader { background: #E3E6EC; color: #1F2F46; }
   .t-guest { background: var(--brother-bg); color: var(--brother-fg); }
   .names { padding: 4px 0; }
@@ -210,6 +210,19 @@
   .wcard .addrow { padding: 10px 14px; }
   .wsub { font-size: 13px; color: var(--muted); padding: 8px 18px 0; }
   #warn:empty { display: none; }
+  .tbtn { flex: none; width: 40px; height: 40px; border-radius: 20px; border: 1.5px solid #C9CED6; background: #fff; color: #8A9099; display: flex; align-items: center; justify-content: center; }
+  .tbtn.on { border-color: #2E6B45; background: #2E6B45; color: #fff; }
+  .tbtn svg { width: 20px; height: 20px; }
+  .tcard .chead { padding: 12px 14px 12px 18px; }
+  .tsec { padding: 8px 18px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display: flex; justify-content: space-between; }
+  .tsec.ok { background: #DDEFE3; color: #1F5E3A; }
+  .tsec.seen { background: #F3EEE2; color: #6B5A2E; }
+  .trow { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 10px 4px 18px; border-bottom: 1px solid var(--line); }
+  .tinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+  .trow .nm { font-size: 17px; }
+  .trow .meta { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .trow .now { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--navy); background: #E3E6EC; border-radius: 6px; padding: 2px 6px; }
+  .mark { flex: none; height: 38px; padding: 0 12px; border: 1.5px solid #2E6B45; border-radius: 19px; background: #fff; color: #2E6B45; font-size: 14px; font-weight: 600; white-space: nowrap; }
   #pinpad { position: fixed; inset: 0; z-index: 50; background: var(--ground); display: flex; align-items: center; justify-content: center; padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); }
   .pinbox { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
   .pinbox h2 { margin: 0; font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 24px; color: var(--navy); }
@@ -249,6 +262,7 @@
     <button data-act="tab" data-tab="view" id="tab-view">View</button>
     <button data-act="tab" data-tab="edit" id="tab-edit">Edit</button>
     <button data-act="tab" data-tab="workers" id="tab-workers">Workers</button>
+    <button data-act="tab" data-tab="trained" id="tab-trained">Trained</button>
   </nav>
 
   <div id="warn"></div>
@@ -264,6 +278,8 @@
   <div id="pane-edit" class="hidden"><div id="editlist"></div></div>
 
   <div id="pane-workers" class="hidden"><div id="workerslist"></div></div>
+
+  <div id="pane-trained" class="hidden"><div id="trainedlist"></div></div>
 </div>
 <div id="tray" class="hidden"><div class="in" id="trayin"></div></div>
 <div id="pinpad" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pintitle"></div>
@@ -327,7 +343,7 @@ function animateClose(key, done) {
   a.onfinish = () => { animating = false; done(); };
 }
 /* ---- tabs: sliding pill, slide-in panes, swipe between tabs ---- */
-const TAB_ORDER = ['view', 'edit', 'workers'];
+const TAB_ORDER = ['view', 'edit', 'workers', 'trained'];
 const visibleTabs = () => TAB_ORDER.filter((t) => !$('tab-' + t).classList.contains('hidden'));
 function movePill() {
   const pill = $('tabpill'), btn = $('tab-' + ui.tab);
@@ -457,7 +473,7 @@ function call(fn, ...args) {
 let memPin = null;   // fallback for browsers that block storage (e.g. some private modes)
 function storedPin() { if (memPin !== null) return memPin; try { return localStorage.getItem('pin') || ''; } catch (e) { return ''; } }
 function rememberPin(p) { memPin = p || ''; try { if (p) localStorage.setItem('pin', p); else localStorage.removeItem('pin'); } catch (e) {} }
-const needsPin = (t) => t === 'edit' || t === 'workers';
+const needsPin = (t) => t === 'edit' || t === 'workers' || t === 'trained';
 
 // Offline: the last assignments loaded are kept on this phone, so the app can still show them with no internet.
 let netOK = false, cachedAt = 0, firstTry = true;   // firstTry: still waiting on the very first load
@@ -477,6 +493,7 @@ function useCache() {
 function accept(d) {
   data = d; loaded = true;
   data.history = data.history || []; data.people = data.people || []; data.leaders = data.leaders || [];
+  data.training = data.training || []; data.experience = data.experience || {};
   data.projects.forEach((p) => { p.workers.sort(sortNames); p.leaders = p.kind === 'weekly' ? [] : (p.leaders || []); });   // Regular projects have no leader
   if (!data.unlocked && needsPin(ui.tab)) ui.tab = 'view';
 }
@@ -507,7 +524,7 @@ function changed() {
 function save() {
   if (saving) { saveTimer = setTimeout(save, 500); return; }
   saving = true; dirty = false;
-  const payload = JSON.parse(JSON.stringify({ version: data.version, projects: data.projects, people: data.people, leaders: data.leaders }));
+  const payload = JSON.parse(JSON.stringify({ version: data.version, projects: data.projects, people: data.people, leaders: data.leaders, training: data.training }));
   call('appSave', storedPin(), payload)
     .then((r) => {
       saving = false;
@@ -551,7 +568,7 @@ function updatedText() {
 const pinPad = { open: false, digits: '', msg: '', err: false, busy: false, tab: '', after: null };
 const lockSvg = '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
 function openPad(tab, after) {
-  Object.assign(pinPad, { open: true, digits: '', msg: 'Edit and Workers need the PIN.', err: false, busy: false, tab, after: after || null });
+  Object.assign(pinPad, { open: true, digits: '', msg: 'Edit, Workers and Trained need the PIN.', err: false, busy: false, tab, after: after || null });
   renderPad();
 }
 function closePad() { pinPad.open = false; renderPad(); }
@@ -613,9 +630,9 @@ document.addEventListener('keydown', (e) => {
 
 /* ================= render: shared ================= */
 function render() {
-  ['edit', 'workers'].forEach((t) => {
+  ['edit', 'workers', 'trained'].forEach((t) => {
     const b = $('tab-' + t); if (!b) return;
-    const label = t === 'edit' ? 'Edit' : 'Workers';
+    const label = { edit: 'Edit', workers: 'Workers', trained: 'Trained' }[t];
     const html = label + (loaded && !data.unlocked ? lockSvg : '');
     if (b.innerHTML !== html) b.innerHTML = html;
   });
@@ -629,17 +646,18 @@ function render() {
   // Step-by-step mode: while assignments are read-only on the server, the Edit tab is hidden.
   const editOn = data.assignmentsLive !== false;
   $('tab-edit').classList.toggle('hidden', !editOn);
-  document.querySelector('.tabs').style.gridTemplateColumns = editOn ? '' : '1fr 1fr';
+  document.querySelector('.tabs').style.gridTemplateColumns = editOn ? '' : 'repeat(3, minmax(0, 1fr))';
   if (!editOn && ui.tab === 'edit') ui.tab = 'view';
   $('week').textContent = 'Week of ' + shortDate(thisWeek());
-  ['view', 'edit', 'workers'].forEach((t) => {
+  TAB_ORDER.forEach((t) => {
     $('tab-' + t).classList.toggle('on', ui.tab === t);
     $('pane-' + t).classList.toggle('hidden', ui.tab !== t);
   });
   $('tray').classList.toggle('hidden', ui.tab !== 'edit' || !netOK);
   if (ui.tab === 'view') renderView();
   else if (ui.tab === 'edit') { renderEdit(); renderTray(); }
-  else renderWorkers();
+  else if (ui.tab === 'workers') renderWorkers();
+  else renderTrained();
   if (ui.tab !== 'edit') document.querySelector('.wrap').style.paddingBottom = '';
   if (ui.focus) { const el = $(ui.focus); if (el) el.focus(); ui.focus = null; }
   movePill();
@@ -781,6 +799,7 @@ function panelHtml(p) {
     h += `<div class="row ${mv ? 'moving' : ''} ${fx.name === n && fx.id === p.id ? 'fx-pulse' : ''}"><div class="rline">
       <button class="rname" data-act="pick" data-name="${esc(n)}">${esc(n)}</button>
       ${isKnown(n) ? '' : `<button class="addlist" data-act="addlist" data-name="${esc(n)}">+ Add to list</button>`}
+      ${p.kind === 'weekly' ? trainBtn(p.title, n) : ''}
       <button class="rx" data-act="unassign" data-name="${esc(n)}" aria-label="Unassign ${esc(n)}">×</button></div>`;
     if (mv) {
       h += `<div class="moveto"><span class="lab">Move to</span>${data.projects.filter((x) => x.id !== p.id).map((x) =>
@@ -1000,6 +1019,41 @@ function renderWorkers() {
   $('workerslist').innerHTML = html;
 }
 
+/* ================= trained ================= */
+const capSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/></svg>';
+const isTrained = (project, name) => data.training.some((t) => t.project === project && t.name === name);
+function trainBtn(project, name) {
+  const on = isTrained(project, name);
+  if (!netOK) return on ? `<span class="tbtn on" title="Trained">${capSvg}</span>` : '';
+  return `<button class="tbtn ${on ? 'on' : ''} ${fx.train === project + '|' + name ? 'fx-pulse' : ''}" data-act="train" data-project="${esc(project)}" data-name="${esc(name)}"
+    aria-pressed="${on}" aria-label="${on ? 'Trained on ' + esc(project) + ' – tap to undo' : 'Mark ' + esc(name) + ' trained on ' + esc(project)}">${capSvg}</button>`;
+}
+function renderTrained() {
+  const regular = data.projects.filter((p) => p.kind === 'weekly');
+  const plural = (n) => n + (n === 1 ? ' time' : ' times');
+  let html = '<p class="wintro">Who can do each Regular assignment. Tap the cap next to a name in Edit (or “Mark trained” here) to mark someone trained. “Done it before” comes from past weeks’ history – good for working alongside someone trained.</p><div class="stack">';
+  regular.forEach((p) => {
+    const exp = data.experience[p.title] || {};
+    const trained = data.training.filter((t) => t.project === p.title).map((t) => t.name).sort(sortNames);
+    const seen = Object.keys(exp).filter((n) => !trained.includes(n)).sort((a, b) => exp[b].times - exp[a].times || sortNames(a, b));
+    const now = (n) => (p.workers.includes(n) ? '<span class="now">This week</span>' : '');
+    html += `<section class="card tcard"><div class="chead"><div class="ctop"><h3>${esc(p.title || 'Untitled')}</h3>
+      <span class="count">${trained.length} trained</span></div></div>`;
+    html += `<div class="tsec ok"><span>Trained</span><span>${trained.length}</span></div>`;
+    const info = (n, meta) => `<div class="tinfo"><span class="nm">${esc(n)}</span>${meta || now(n) ? `<span class="meta">${now(n)}${meta ? `<span>${meta}</span>` : ''}</span>` : ''}</div>`;
+    html += trained.length ? trained.map((n) => `<div class="trow ${fx.train === p.title + '|' + n ? 'fx-pulse' : ''}">${info(n, exp[n] ? 'Done ' + plural(exp[n].times) : '')}${trainBtn(p.title, n)}</div>`).join('')
+      : '<div class="none">No one marked trained yet</div>';
+    html += `<div class="tsec seen"><span>Done it before</span><span>${seen.length}</span></div>`;
+    html += seen.length ? seen.map((n) => `<div class="trow">${info(n, esc(plural(exp[n].times) + ' · last ' + shortDate(exp[n].last)))}
+        ${netOK ? `<button class="mark" data-act="train" data-project="${esc(p.title)}" data-name="${esc(n)}">Mark trained</button>` : ''}</div>`).join('')
+      : '<div class="none">No one in the history yet</div>';
+    html += '</section>';
+  });
+  if (!regular.length) html += '<div class="empty">No Regular assignments yet.</div>';
+  html += '</div>';
+  $('trainedlist').innerHTML = html;
+}
+
 /* ================= actions ================= */
 function assign(name, id) {
   fx = { name, id };                                    // pulse the name and the project's count
@@ -1081,6 +1135,13 @@ const actions = {
   addlist(d) { if (!isKnown(d.name)) { data.people.push({ name: d.name, type: typeOf(d.name), role: 'guest', group: 'Guest' }); changed(); } },
   addtyped(d) { addTyped(d.id); },
   sugg(d) { ui.drafts[d.id] = ''; ui.focus = 'dr-' + d.id; assign(d.name, d.id); },
+  train(d) {
+    const i = data.training.findIndex((t) => t.project === d.project && t.name === d.name);
+    if (i >= 0) data.training.splice(i, 1);
+    else data.training.push({ project: d.project, name: d.name, date: ymd(new Date()) });
+    fx.train = d.project + '|' + d.name;              // pulse to confirm
+    changed();
+  },
   lockphone() {
     rememberPin(''); clearCache(); data.unlocked = false; ui.tab = 'view'; fx.tabDir = -1;
     try { localStorage.setItem('tab', 'view'); } catch (e) {}
@@ -1142,7 +1203,9 @@ document.addEventListener('input', (e) => {
   const kind = el.dataset.input;
   if (!kind) return;
   const p = el.dataset.id ? proj(el.dataset.id) : null;
-  if (kind === 'title') { p.title = el.value; $('pt-' + p.id).textContent = el.value || 'Untitled'; if (ui.open === p.id) renderTray(); changed(); }
+  if (kind === 'title') {
+    if (p.kind === 'weekly') data.training.forEach((t) => { if (t.project === p.title) t.project = el.value; });
+    p.title = el.value; $('pt-' + p.id).textContent = el.value || 'Untitled'; if (ui.open === p.id) renderTray(); changed(); }
   else if (kind === 'needed') {
     const n = parseInt(el.value.replace(/\D/g, ''), 10);
     p.needed = n > 0 ? n : '';

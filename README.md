@@ -8,7 +8,8 @@ The weekly project assignments app, as a home-screen web app.
 
 ## Using it
 - **View** is open to anyone with the link.
-- **Edit** and **Workers** need the 4-digit PIN. Set or change it in the sheet: **Assignments App → Set PIN…**
+- **Edit**, **Workers** and **Trained** need the 4-digit PIN. Set or change it in the sheet: **Assignments App → Set PIN…**
+- **Trained:** tap the cap next to a name on a Regular assignment in Edit. It's stored in the sheet's *App Training* tab.
 - On iPhone: open the link in Safari → Share → **Add to Home Screen**.
 
 ## Updating
