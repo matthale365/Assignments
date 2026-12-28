@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the phone so it opens with no internet.
 // The app's files: try the internet first (so updates show up), fall back to the saved copy when offline.
 // Data never goes through here: the page keeps its own saved copy of the last assignments.
-const CACHE = 'assignments-v1';
+const CACHE = 'assignments-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

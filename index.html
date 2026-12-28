@@ -222,6 +222,24 @@
   .trow .nm { font-size: 17px; }
   .trow .meta { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .trow .now { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--navy); background: #E3E6EC; border-radius: 6px; padding: 2px 6px; }
+  .capm { display: inline-flex; vertical-align: -3px; margin-left: 6px; width: 18px; height: 18px; color: #2E6B45; }
+  .capm svg { width: 18px; height: 18px; }
+  .pchip .capm { width: 15px; height: 15px; margin-left: 5px; vertical-align: -2px; }
+  .pchip .capm svg { width: 15px; height: 15px; }
+  .rname .capm { display: none; }
+  .lastwk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 18px; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .lastwk span { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .lastwk b { font-weight: 600; color: #3A3F46; }
+  .lastwk b.again { color: #8A3410; }
+  .lastwk i { font-style: normal; }
+  .stale { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8A3410; background: #FCE3CC; border-radius: 6px; padding: 2px 6px; margin-left: 6px; }
+  .wjob { display: flex; align-items: center; flex-wrap: wrap; }
+  .awaybtn { flex: none; height: 34px; padding: 0 12px; border: 1px solid #C9CED6; border-radius: 17px; background: #fff; color: #3A3F46; font-size: 13px; font-weight: 600; }
+  .awaybtn.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .awaylab { width: 100%; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+  .awaychip { background: #EEECE8; color: #8A9099; }
+  .awaychip button { text-decoration: line-through; }
+  .awaymore { height: 44px; border: 1px dashed #C9CED6; border-radius: 19px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; padding: 0 12px; }
   .mark { flex: none; height: 38px; padding: 0 12px; border: 1.5px solid #2E6B45; border-radius: 19px; background: #fff; color: #2E6B45; font-size: 14px; font-weight: 600; white-space: nowrap; }
   #pinpad { position: fixed; inset: 0; z-index: 50; background: var(--ground); display: flex; align-items: center; justify-content: center; padding: 24px 24px calc(24px + env(safe-area-inset-bottom)); }
   .pinbox { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
@@ -485,15 +503,17 @@ function useCache() {
   if (!c || !c.d) return false;
   const d = c.d;
   if (!storedPin()) {   // locked phone: show only what View shows
-    d.unlocked = false; d.people = (d.people || []).map((p) => ({ name: p.name, type: p.type })); d.leaders = []; d.history = []; d.groups = [];
+    d.unlocked = false; d.people = (d.people || []).map((p) => ({ name: p.name, type: p.type })); d.leaders = []; d.groups = []; d.away = [];
+    d.training = (d.training || []).filter((t) => t.trained).map((t) => ({ project: t.project, name: t.name, trained: true, last: '' }));
   }
   accept(d); cachedAt = c.at;
   return true;
 }
 function accept(d) {
   data = d; loaded = true;
-  data.history = data.history || []; data.people = data.people || []; data.leaders = data.leaders || [];
-  data.training = data.training || []; data.experience = data.experience || {};
+  data.people = data.people || []; data.leaders = data.leaders || [];
+  data.training = (data.training || []).filter((t) => t && t.project && t.name);
+  data.away = data.away || [];
   data.projects.forEach((p) => { p.workers.sort(sortNames); p.leaders = p.kind === 'weekly' ? [] : (p.leaders || []); });   // Regular projects have no leader
   if (!data.unlocked && needsPin(ui.tab)) ui.tab = 'view';
 }
@@ -524,7 +544,7 @@ function changed() {
 function save() {
   if (saving) { saveTimer = setTimeout(save, 500); return; }
   saving = true; dirty = false;
-  const payload = JSON.parse(JSON.stringify({ version: data.version, projects: data.projects, people: data.people, leaders: data.leaders, training: data.training }));
+  const payload = JSON.parse(JSON.stringify({ version: data.version, projects: data.projects, people: data.people, leaders: data.leaders, training: data.training, away: data.away }));
   call('appSave', storedPin(), payload)
     .then((r) => {
       saving = false;
@@ -696,7 +716,7 @@ function renderView() {
         ${p.kind === 'weekly' ? '' : `<div class="leadrow"><span class="lab">${p.leaders.length > 1 ? 'Leaders' : 'Leader'}</span><span class="whos">${p.leaders.length
           ? p.leaders.map((n) => `<span class="who ${match(n) ? 'hl' : ''}">${esc(n)}</span>`).join('') : '<span class="who">—</span>'}</span></div>`}</div>`;
       html += p.workers.length
-        ? `<div class="names">${p.workers.map((n) => `<div class="name ${match(n) ? 'hl' : ''}">${esc(n)}</div>`).join('')}</div>`
+        ? `<div class="names">${p.workers.map((n) => `<div class="name ${match(n) ? 'hl' : ''}">${esc(n)}${p.kind === 'weekly' ? capMark(p.title, n) : ''}</div>`).join('')}</div>`
         : '<div class="none">No workers yet</div>';
       html += '</section>';
     });
@@ -793,6 +813,10 @@ function panelHtml(p) {
   }
   h += '</div>';
 
+  if (p.kind === 'weekly') {
+    const lw = lastWeekOn(p.title);
+    h += `<div class="lastwk"><span>Last week</span>${lw.length ? lw.map((n) => `<b class="${p.workers.includes(n) ? 'again' : ''}">${esc(n)}</b>`).join('') : '<i>—</i>'}</div>`;
+  }
   h += `<div class="strip t-leader" style="padding:7px 14px"><span>Workers</span><span>${p.workers.length}</span></div>`;
   p.workers.forEach((n) => {
     const mv = ui.moving === n;
@@ -838,16 +862,28 @@ function leaderSuggHtml(p) {
 /* ================= render: tray ================= */
 function renderTray() {
   const assigned = assignedSet();
-  const pool = data.people.filter((x) => inPool(x) && !assigned.has(x.name)).map((x) => x.name).sort(sortNames);
   const op = proj(ui.open);
-  let hint = op ? 'Tap a name to add to ' + (op.title || 'Untitled') : 'Open a project, then tap names';
+  const job = op && op.kind === 'weekly' ? op.title : null;
+  const away = data.away.filter((n) => !assigned.has(n));
+  const trainedFirst = (a, b) => (job ? (isTrained(job, b) ? 1 : 0) - (isTrained(job, a) ? 1 : 0) : 0) || sortNames(a, b);
+  const pool = data.people.filter((x) => inPool(x) && !assigned.has(x.name) && !away.includes(x.name)).map((x) => x.name).sort(trainedFirst);
+  const am = ui.awayMode;
+  let hint = am ? 'Tap who isn’t coming this week · tap again to bring back'
+    : op ? 'Tap a name to add to ' + (op.title || 'Untitled') + (job && pool.some((n) => isTrained(job, n)) ? ' · trained first' : '')
+    : 'Open a project, then tap names';
   if (!data.people.length) hint = 'Add people on the Workers tab';
   $('tray').classList.toggle('tucked', trayTucked());
   let h = `<div class="grip" id="grip" role="separator" aria-label="${trayTucked() ? 'Drag up or tap to show the Unassigned list' : 'Drag to resize, or all the way down to tuck away'}"><span></span></div>
-    <div class="traybody" id="traybody"><div class="trayhead"><div><b>Unassigned · ${pool.length}</b><span>${esc(hint)}</span></div></div>`;
-  h += `<div class="pool" id="pool" style="height:${trayHeight()}px">${pool.length ? pool.map((n) =>
-    `<span class="pchip ${TYPES[typeOf(n)].cls}"><button data-act="poolpick" data-name="${esc(n)}">${esc(n)}</button></span>`).join('')
-    : `<span class="note">${data.people.length ? 'Everyone is assigned.' : ''}</span>`}</div></div>`;
+    <div class="traybody" id="traybody"><div class="trayhead"><div><b>Unassigned · ${pool.length}</b><span>${esc(hint)}</span></div>
+    ${netOK && data.people.length ? `<button class="awaybtn ${am ? 'on' : ''}" data-act="awaymode" aria-pressed="${!!am}">${am ? 'Done' : 'Not coming'}</button>` : ''}</div>`;
+  const chip = (n) => `<span class="pchip ${TYPES[typeOf(n)].cls} ${fx.away === n ? 'fx-pulse' : ''}"><button data-act="${am ? 'away' : 'poolpick'}" data-name="${esc(n)}">${esc(n)}${job ? capMark(job, n) : ''}</button></span>`;
+  let chips = pool.map(chip).join('');
+  if (away.length) {
+    chips += am
+      ? `<span class="awaylab">Not coming</span>` + away.map((n) => `<span class="pchip awaychip ${fx.away === n ? 'fx-pulse' : ''}"><button data-act="away" data-name="${esc(n)}">${esc(n)}</button></span>`).join('')
+      : `<button class="awaymore" data-act="awaymode">${away.length} not coming</button>`;
+  }
+  h += `<div class="pool" id="pool" style="height:${trayHeight()}px">${chips || `<span class="note">${data.people.length ? 'Everyone is assigned.' : ''}</span>`}</div></div>`;
   $('trayin').innerHTML = h;
   if (!trayTucked()) headH = $('traybody').offsetHeight - $('pool').offsetHeight;
   padForTray();
@@ -896,7 +932,7 @@ function untuckTray() {                     // bring it back at the size it had 
   let startY = 0, start = 0, dragging = false, moved = false, wasTucked = false, last = 0;
   document.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('#grip, .trayhead');
-    if (!handle) return;
+    if (!handle || e.target.closest('button')) return;      // buttons in the header are tapped, not dragged
     dragging = true; moved = false; startY = e.clientY; wasTucked = trayTucked();
     start = wasTucked ? 0 : headH + $('pool').offsetHeight;      // height of the part below the grip
     last = start;
@@ -948,24 +984,20 @@ function untuckTray() {                     // bring it back at the size it had 
 
 /* ================= render: workers ================= */
 function historyFor(name) {
-  const now = thisWeek();
-  const weeks = [now, shiftWeek(now, -1), shiftWeek(now, -2), shiftWeek(now, -3)];
-  return weeks.map((wk, i) => {
-    let items;
-    if (i === 0) {
-      items = [];
-      data.projects.forEach((p) => {
-        if (p.leaders.includes(name)) items.push('Led ' + (p.title || 'Untitled'));
-        if (p.workers.includes(name)) items.push(p.title || 'Untitled');
-      });
-    } else {
-      items = data.history.filter((r) => r.week === wk && r.name === name)
-        .map((r) => (r.role === 'Leader' ? 'Led ' : '') + r.project);
-    }
-    if (!items.length) return '';
-    const label = i === 0 ? 'This week' : shortDate(wk);
-    return `<span class="wk ${i === 0 ? 'now' : ''}">${esc(label)}</span><span>${esc(items.join(', '))}</span>`;
-  }).join('') || '<span class="dash" style="grid-column:1/-1">Nothing in the last 3 weeks</span>';
+  const now = [];
+  data.projects.forEach((p) => {
+    if (p.leaders.includes(name)) now.push('Led ' + (p.title || 'Untitled'));
+    if (p.workers.includes(name)) now.push(p.title || 'Untitled');
+  });
+  if (data.away.includes(name) && !now.length) now.push('Not coming');
+  let h = now.length ? `<span class="wk now">This week</span><span>${esc(now.join(', '))}</span>` : '';
+  const regular = data.projects.filter((p) => p.kind === 'weekly').map((p) => p.title);
+  data.training.filter((t) => t.name === name && regular.includes(t.project) && (t.last || t.trained))
+    .sort((a, b) => (b.last || '').localeCompare(a.last || ''))
+    .forEach((t) => {
+      h += `<span class="wk">${t.last ? esc(shortDate(t.last)) : '—'}</span><span class="wjob">${esc(t.project)}${t.trained ? capMark(t.project, name) : ''}${t.last && isStale(t.last) ? '<em class="stale">3+ months</em>' : ''}</span>`;
+    });
+  return h || '<span class="dash" style="grid-column:1/-1">No Regular assignments on record</span>';
 }
 function workerRow(n, kind, tag) {
   const rk = 'w-' + n;
@@ -998,7 +1030,7 @@ function renderWorkers() {
       ${rows.length ? rows.join('') : '<div class="none">No one yet</div>'}${addHtml}</div>` : ''}</section>`;
   };
 
-  let html = '<p class="wintro">Everyone on the Missionaries tab, with what they did the last 3 weeks. Adding puts a new row in the right section of the sheet. Releasing moves the row to the bottom tagged “Released” – the phone number stays.</p><div class="stack">';
+  let html = '<p class="wintro">Everyone on the Missionaries tab, with this week’s job and the last time they worked each Regular assignment (the cap means trained). Adding puts a new row in the right section of the sheet. Releasing moves the row to the bottom tagged “Released” – the phone number stays.</p><div class="stack">';
 
   html += section('missionary', 'Missionaries', 'RSVL, SAC and MOD', missionaries.map((x) => workerRow(x.name, 'person', x.group)),
     `<div class="wadd2">${box('missionary', 'Last name')}
@@ -1021,7 +1053,12 @@ function renderWorkers() {
 
 /* ================= trained ================= */
 const capSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/><path d="M22 9v6"/></svg>';
-const isTrained = (project, name) => data.training.some((t) => t.project === project && t.name === name);
+const isTrained = (project, name) => data.training.some((t) => t.project === project && t.name === name && t.trained);
+const capMark = (project, name) => (isTrained(project, name) ? `<span class="capm" title="Trained" aria-label="trained">${capSvg}</span>` : '');
+const lastWeekKey = () => data.lastWeek || shiftWeek(thisWeek(), -1);
+const lastWeekOn = (project) => data.training.filter((t) => t.project === project && t.last === lastWeekKey()).map((t) => t.name).sort(sortNames);
+// "Last worked" older than about 3 months: may need a refresher.
+const isStale = (last) => !last || (parseYmd(thisWeek()) - parseYmd(last)) / 86400000 > 90;
 function trainBtn(project, name) {
   const on = isTrained(project, name);
   if (!netOK) return on ? `<span class="tbtn on" title="Trained">${capSvg}</span>` : '';
@@ -1030,23 +1067,24 @@ function trainBtn(project, name) {
 }
 function renderTrained() {
   const regular = data.projects.filter((p) => p.kind === 'weekly');
-  const plural = (n) => n + (n === 1 ? ' time' : ' times');
-  let html = '<p class="wintro">Who can do each Regular assignment. Tap the cap next to a name in Edit (or “Mark trained” here) to mark someone trained. “Done it before” comes from past weeks’ history – good for working alongside someone trained.</p><div class="stack">';
+  let html = '<p class="wintro">Who can do each Regular assignment, and when they last worked it. Tap the cap next to a name in Edit (or “Mark trained” here). Dates more than 3 months old are flagged – they may need a refresher. The same list is on the sheet’s Training tab.</p><div class="stack">';
   regular.forEach((p) => {
-    const exp = data.experience[p.title] || {};
-    const trained = data.training.filter((t) => t.project === p.title).map((t) => t.name).sort(sortNames);
-    const seen = Object.keys(exp).filter((n) => !trained.includes(n)).sort((a, b) => exp[b].times - exp[a].times || sortNames(a, b));
+    const mine = data.training.filter((t) => t.project === p.title);
+    const byLast = (a, b) => (b.last || '').localeCompare(a.last || '') || sortNames(a.name, b.name);
+    const trained = mine.filter((t) => t.trained).sort(byLast);
+    const seen = mine.filter((t) => !t.trained && t.last).sort(byLast);
     const now = (n) => (p.workers.includes(n) ? '<span class="now">This week</span>' : '');
+    const when = (t) => (t.last ? 'Last worked ' + esc(shortDate(t.last)) : 'Not worked yet') + (isStale(t.last) && t.last ? ' <em class="stale">3+ months</em>' : '');
+    const info = (t) => `<div class="tinfo"><span class="nm">${esc(t.name)}</span><span class="meta">${now(t.name)}<span>${when(t)}</span></span></div>`;
     html += `<section class="card tcard"><div class="chead"><div class="ctop"><h3>${esc(p.title || 'Untitled')}</h3>
       <span class="count">${trained.length} trained</span></div></div>`;
     html += `<div class="tsec ok"><span>Trained</span><span>${trained.length}</span></div>`;
-    const info = (n, meta) => `<div class="tinfo"><span class="nm">${esc(n)}</span>${meta || now(n) ? `<span class="meta">${now(n)}${meta ? `<span>${meta}</span>` : ''}</span>` : ''}</div>`;
-    html += trained.length ? trained.map((n) => `<div class="trow ${fx.train === p.title + '|' + n ? 'fx-pulse' : ''}">${info(n, exp[n] ? 'Done ' + plural(exp[n].times) : '')}${trainBtn(p.title, n)}</div>`).join('')
+    html += trained.length ? trained.map((t) => `<div class="trow ${fx.train === p.title + '|' + t.name ? 'fx-pulse' : ''}">${info(t)}${trainBtn(p.title, t.name)}</div>`).join('')
       : '<div class="none">No one marked trained yet</div>';
-    html += `<div class="tsec seen"><span>Done it before</span><span>${seen.length}</span></div>`;
-    html += seen.length ? seen.map((n) => `<div class="trow">${info(n, esc(plural(exp[n].times) + ' · last ' + shortDate(exp[n].last)))}
-        ${netOK ? `<button class="mark" data-act="train" data-project="${esc(p.title)}" data-name="${esc(n)}">Mark trained</button>` : ''}</div>`).join('')
-      : '<div class="none">No one in the history yet</div>';
+    html += `<div class="tsec seen"><span>Has worked</span><span>${seen.length}</span></div>`;
+    html += seen.length ? seen.map((t) => `<div class="trow">${info(t)}
+        ${netOK ? `<button class="mark" data-act="train" data-project="${esc(p.title)}" data-name="${esc(t.name)}">Mark trained</button>` : ''}</div>`).join('')
+      : '<div class="none">No one on record yet</div>';
     html += '</section>';
   });
   if (!regular.length) html += '<div class="empty">No Regular assignments yet.</div>';
@@ -1057,6 +1095,7 @@ function renderTrained() {
 /* ================= actions ================= */
 function assign(name, id) {
   fx = { name, id };                                    // pulse the name and the project's count
+  data.away = data.away.filter((n) => n !== name);      // they're coming after all
   data.projects.forEach((p) => {
     p.workers = p.workers.filter((w) => w !== name);
     if (p.id === id) { p.workers.push(name); p.workers.sort(sortNames); }
@@ -1137,8 +1176,8 @@ const actions = {
   sugg(d) { ui.drafts[d.id] = ''; ui.focus = 'dr-' + d.id; assign(d.name, d.id); },
   train(d) {
     const i = data.training.findIndex((t) => t.project === d.project && t.name === d.name);
-    if (i >= 0) data.training.splice(i, 1);
-    else data.training.push({ project: d.project, name: d.name, date: ymd(new Date()) });
+    if (i >= 0) data.training[i].trained = !data.training[i].trained;      // the last-worked date stays either way
+    else data.training.push({ project: d.project, name: d.name, trained: true, last: '' });
     fx.train = d.project + '|' + d.name;              // pulse to confirm
     changed();
   },
@@ -1176,6 +1215,13 @@ const actions = {
     ui.open = null; changed();
   },
   poolpick(d) { if (ui.open && proj(ui.open)) assign(d.name, ui.open); },
+  awaymode() { ui.awayMode = !ui.awayMode; },
+  away(d) {
+    const i = data.away.indexOf(d.name);
+    if (i >= 0) data.away.splice(i, 1); else data.away.push(d.name);
+    fx.away = d.name;
+    changed();
+  },
   wadd(d) { addWorker(d.type); },
   wremove(d) {
     if (!confirmed('w-' + d.name)) return;
